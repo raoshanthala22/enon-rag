@@ -22,7 +22,8 @@ export type UploadStatus =
   | "IDLE"
   | "RUNNING"
   | "COMPLETED"
-  | "FAILED";
+  | "FAILED"
+  | "REJECTED";
 
 export type UploadHistoryItem = {
   id: string;
@@ -232,13 +233,10 @@ export function UploadProvider({
     console.log("[UPLOAD START]", file.name);
     console.log("[UPLOAD OVERWRITE]", overwrite);
     console.log("[UPLOAD FOLDER]", folder);
+    // Create workflow ID
+    const workflowId = uuidv4();
     try {
-
-      // Create workflow ID
-      const workflowId = uuidv4();
-
       // Create history item
-    
       const historyItem: UploadHistoryItem = {
         id: workflowId,
 
@@ -458,12 +456,32 @@ export function UploadProvider({
         "[UPLOAD RESPONSE]",
         response
       );
-    } catch (error) {
-      console.error(
-        "[UPLOAD ERROR]",
-        error
-      );
+    } catch (error: any) {
+      console.error("[UPLOAD ERROR]", error);
 
+      const status = error?.response?.status;
+      const detail = error?.response?.data?.detail;
+
+      // Record duplicate uploads as REJECTED,
+      // not as processing failures.
+      updateHistoryItem(workflowId, {
+        status: status === 409 ? "REJECTED" : "FAILED",
+        currentStage:
+          status === 409
+            ? "UPLOAD_REJECTED"
+            : "UPLOAD_FAILED",
+        progress: 0,
+        error:
+          detail?.message ??
+          (typeof detail === "string" ? detail : null) ??
+          error?.message ??
+          "Upload failed",
+      });
+
+      // Disconnect WebSocket for this attempt
+      disconnectWorkflow(workflowId);
+
+      // Pass error back to upload.tsx
       throw error;
     }
   }
