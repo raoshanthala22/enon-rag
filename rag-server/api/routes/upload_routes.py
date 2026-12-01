@@ -239,3 +239,24 @@ async def upload_document(
             status_code=500,
             detail=str(e)
         )
+@router.get("/upload/history")
+def get_upload_history():
+    records = database_service.get_upload_history()
+
+    return [
+        {
+            "id": str(record["workflow_id"]),
+            "workflowId": str(record["workflow_id"]),
+            "folder": record.get("folder") or "documents",
+            "filename": record.get("filename"),
+            "size": record.get("file_size"),
+            "mimeType": record.get("mime_type"),
+            "status": record.get("status"),
+            "currentStage": record.get("current_stage"),
+            "progress": record.get("progress") or 0,
+            "createdAt": record.get("created_at"),
+            "completedAt": record.get("completed_at"),
+            "error": record.get("error"),
+        }
+        for record in records
+    ]
